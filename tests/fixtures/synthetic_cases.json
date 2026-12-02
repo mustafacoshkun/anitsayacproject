@@ -1,0 +1,28 @@
+[
+  {
+    "case_id": "syn-001",
+    "note": "KURGUSAL. 2026-11-02 duman testindeki metin.",
+    "text": "SENTETİK TEST METNİ — KURGUSALDIR.\nKurgu ilçesinde dün akşam saatlerinde meydana gelen olayda 34 yaşındaki A.K., boşanma aşamasında olduğu\neşi M.K. (41) tarafından evinde bıçaklanarak öldürüldü. Komşuların ihbarı üzerine olay yerine gelen polis ekipleri,\nşüpheliyi kaçmaya çalışırken yakaladı. Edinilen bilgiye göre A.K., iki ay önce eşi hakkında karakola şikâyette\nbulunmuş ve aile mahkemesi M.K. hakkında 3 aylık uzaklaştırma kararı vermişti. Olay sırasında çiftin 8 yaşındaki\nçocuğunun da evde olduğu öğrenildi. Şüpheli M.K., emniyetteki işlemlerinin ardından çıkarıldığı mahkemece tutuklandı.",
+    "expected": {
+      "victim_age_group": "reşit",
+      "perpetrator_relation": "koca",
+      "method": "kesici alet",
+      "perpetrator_status": "tutuklandı",
+      "perpetrator_age_group": "reşit",
+      "location_type": "ev",
+      "prior_complaint": "var",
+      "protection_order": "var",
+      "protection_order_violation": "var",
+      "kades_use": "bilinmiyor",
+      "separation_process": "var",
+      "children_present": "var",
+      "weapon_license": "uygulanamaz"
+    }
+  },
+  {
+    "case_id": "syn-002",
+    "note": "KURGUSAL. Bilgisi az kısa haber: çoğu alan 'bilinmiyor' olmalı.",
+    "text": "SENTETİK TEST METNİ — KURGUSALDIR.\nÖrnekköy'de bir kadın ölü bulundu. Olayla ilgili soruşturma başlatıldı.",
+    "expected": {}
+  }
+]

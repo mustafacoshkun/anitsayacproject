@@ -1,0 +1,18 @@
+# Yalnızca kod: her şey dışarıda, izin verilenler aşağıda
+/*
+!/.gitignore
+!/src/
+!/tests/
+!/scripts/
+!/config/
+!/pyproject.toml
+!/uv.lock
+
+# Belgeler, gerçek ayarlar, önbellekler
+*.md
+config/settings.yaml
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.sparsebundle/

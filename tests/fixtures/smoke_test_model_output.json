@@ -1,0 +1,12 @@
+{
+  "victim_age_group": {"value": "reşit", "evidence": "34 yaşındaki A.K.", "confidence": 0.95},
+  "perpetrator_relation": {"value": "eski koca", "evidence": "evinde bıçaklanarak öldürüldü. ... eşi M.K. (41) tarafından evinde bıçaklanarak öldürüldü.", "confidence": 0.9},
+  "method": {"value": "kesici alet", "evidence": "evinde bıçaklanarak öldürüldü.", "confidence": 0.95},
+  "perpetrator_status": {"value": "tutuklandı", "evidence": "Şüpheli M.K., emniyetteki işlemlerinin ardından çıkarıldığı mahkemece tutuklandı.", "confidence": 0.95},
+  "prior_complaint": {"value": "var", "evidence": "A.K., iki ay önce eşi hakkında karakola şikâyette bulunmuş", "confidence": 0.9},
+  "protection_order": {"value": "var", "evidence": "aile mahkemesi M.K. hakkında 3 aylık uzaklaştırma kararı vermişti.", "confidence": 0.9},
+  "protection_order_violation": {"value": "yok", "evidence": null, "confidence": 0.5},
+  "kades_use": {"value": "bilinmiyor", "evidence": null, "confidence": 0.5},
+  "children_present": {"value": "var", "evidence": "Olay sırasında çiftin 8 yaşındaki çocuğunun da evde olduğu öğrenildi.", "confidence": 0.9},
+  "separation_process": {"value": "var", "evidence": "iki ay önce eşi hakkında karakola şikâyette bulunmuş ve aile mahkemesi M.K. hakkında 3 aylık uzaklaştırma kararı vermişti.", "confidence": 0.8}
+}
