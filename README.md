@@ -7,8 +7,8 @@ Bu depoda yalnızca kod bulunur. Veri, haber metinleri, model çıktıları ve s
 
 ## Etik
 
-Çalışma Ege Üniversitesi Sosyal ve Beşeri Bilimler Bilimsel Araştırma ve Yayın Etiği Kurulu tarafından
-onaylanmıştır (25.11.2026, karar 11/06). Kod bu onaya göre çalışır:
+Çalışma bir üniversite etik kurulu tarafından onaylanmıştır (kurul bilgisi kör hakemlik nedeniyle
+gizlenmiştir). Kod bu onaya göre çalışır:
 
 - `ethics_status: approved` olmadan ve ham veri dizini şifreli diskte değilse hiçbir canlı istek atılmaz.
 - Öldürülen kadınların adları analiz veritabanına girmez; her kayıt bir vaka numarasıyla (`case_id`) izlenir.
@@ -19,7 +19,7 @@ onaylanmıştır (25.11.2026, karar 11/06). Kod bu onaya göre çalışır:
 
 1. `collect/`: Anıt Sayaç kayıt sayfaları (robots.txt, istekler arası ≥3 sn, önbellek).
 2. `sources/`: kaynak haberlerin metni (Trafilatura; erişilemeyenler için Wayback Machine).
-3. `extract/`: kanıt zorunlu bilgi çıkarımı. Her alan `{value, evidence, confidence}` döner; kanıt haber
+3. `extract/` ve `prompts/`: sürümlü istemlerle (`extract_v1`–`extract_v3`) kanıt zorunlu bilgi çıkarımı. Her alan `{value, evidence, confidence}` döner; kanıt haber
    metninde birebir yoksa değer `bilinmiyor` olur. İki model bağımsız çalışır, anlaşmazlıklar inceleme
    kuyruğuna düşer.
 4. `store/`: SQLite.
