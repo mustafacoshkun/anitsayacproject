@@ -40,8 +40,12 @@ def pending_cases(con, model: str, prompt_version: str, skip: set[str]) -> list[
     rows = con.execute(
         """SELECT s.case_id, s.text_path FROM sources s
            WHERE s.text_path IS NOT NULL AND s.case_id NOT IN (
-               SELECT case_id FROM llm_runs WHERE task = 'extract' AND model = ? AND prompt_version = ? AND ok = 1)""",
-        (model, prompt_version),
+               SELECT case_id FROM llm_runs WHERE task = 'extract' AND model = ? AND prompt_version = ? AND ok = 1)
+           AND s.case_id NOT IN (
+               -- sıcaklık 0'da hata deterministik: 3 oturumda başarısız olan vaka artık denenmez
+               SELECT case_id FROM llm_runs WHERE task = 'extract' AND model = ? AND prompt_version = ? AND ok = 0
+               GROUP BY case_id HAVING COUNT(*) >= 3)""",
+        (model, prompt_version, model, prompt_version),
     ).fetchall()
     by_case: dict[str, list[str]] = {}
     for cid, path in rows:

@@ -101,7 +101,9 @@ class LocalLLMClient:
                 content = resp["choices"][0]["message"].get("content") or ""
                 # mlx_lm.server json_schema'yi zorlamaz; olasi ```json cercevesi temizlenir
                 content = content.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-                output = json.loads(content)
+                # Model bazen geçerli JSON nesnesinden sonra fazladan metin yazar ("Extra data");
+                # ilk JSON nesnesi alınır, geri kalanı atılır (04.12.2026).
+                output, _ = json.JSONDecoder().raw_decode(content[max(content.find("{"), 0):])
                 if not isinstance(output, dict):
                     raise ValueError("Çıktı JSON nesnesi değil.")
                 return ExtractionResponse(

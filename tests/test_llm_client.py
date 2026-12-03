@@ -58,3 +58,13 @@ def test_extract_retries_at_most_twice(monkeypatch):
     with pytest.raises(ExtractionFailedError):
         LocalLLMClient("http://localhost:8080/v1", "m").extract("metin", "extract_v1")
     assert len(calls) == 1 + llm_client.MAX_RETRIES
+
+
+def test_extra_data_after_json_is_ignored(monkeypatch):
+    from anitsayac.extract.llm_client import LocalLLMClient
+
+    client = LocalLLMClient("http://127.0.0.1:8080/v1", "m")
+    resp = {"choices": [{"message": {"content": '{"a": 1}\n{"b": 2}'}}]}
+    monkeypatch.setattr(client, "_post", lambda path, payload: resp)
+    monkeypatch.setattr("anitsayac.extract.llm_client.load_system_prompt", lambda v: "")
+    assert client.extract("metin", "extract_v3").output == {"a": 1}
