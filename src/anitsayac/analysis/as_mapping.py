@@ -53,8 +53,10 @@ RELATION: Rules = (
     ("yabancı", r"tanımadığı|yabancı"),
 )
 
+# Anıt Sayaç'ın "Yok" değeri "haberde belirtilmemiş" olarak yorumlanır (Mustafa kararı, 04.12.2026):
+# referans dışı kalır; yalnızca "var" değerleri değerlendirilir.
 PROTECTION: Rules = (
-    ("yok", r"^yok|^yo$|^yol$|gerçekleşmemiş"),
+    (UNKNOWN, r"^yok|^yo$|^yol$|gerçekleşmemiş"),
     ("var", r"var|uzaklaştırma|korunma|şikayet|sığınma"),
 )
 
