@@ -120,6 +120,22 @@ def main() -> None:
         ]
     )
 
+    # --- Biçim hatası ve düzeltme ---
+    ms = pd.read_csv(latest(RQ1, "malformed_summary"))
+    ml = pd.read_csv(latest(RQ1, "malformed_by_length"))
+    for _, r in ms.iterrows():
+        k = "gemma" if "gemma" in r["model"] else "qwen"
+        m[f"{k}MalN"] = thousands(int(r["n_malformed"]))
+        m[f"{k}MalPct"] = "\\%" + num(r["pct_malformed"], 1)
+        m[f"{k}MalAllPct"] = "\\%" + num(r["pct_all_fields"], 1)
+        m[f"{k}FixTriedN"] = thousands(int(r["n_fix_tried"]))
+        m[f"{k}FixedN"] = thousands(int(r["n_fixed"]))
+        m[f"{k}FixedPct"] = "\\%" + num(r["pct_fixed"], 1)
+        for _, q in ml[ml["model"] == r["model"]].iterrows():
+            qn = ("One", "Two", "Three", "Four")[int(q["quartile"]) - 1]  # makro adında rakam olamaz
+            m[f"{k}MalQ{qn}"] = "\\%" + num(q["pct_malformed"], 1)
+            m[f"{k}MalQ{qn}Chars"] = thousands(int(q["median_chars"]))
+
     # --- RQ2: doldurma ---
     fo = pd.read_csv(latest(RQ2, "fill_rate_overall"))
     m["fillOverall"] = pct(fo["sum"].sum() / fo["count"].sum())
