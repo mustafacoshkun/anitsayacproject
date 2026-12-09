@@ -54,30 +54,77 @@ def pending_cases(con, model: str, prompt_version: str, skip: set[str]) -> list[
     return sorted(by_case.items())
 
 
-def run_model(con, client: LocalLLMClient, prompt_version: str, temperature: float, limit: int | None) -> int:
+def malformed_cases(con, model: str, prompt_version: str) -> list[tuple[str, list[str], dict]]:
+    """Biçimi bozuk (malformed) alan içeren vakalar ve son başarılı ham çıktıları (düzeltme için)."""
+    bad = {r[0] for r in con.execute(
+        "SELECT DISTINCT case_id FROM extractions WHERE model = ? AND prompt_version = ? AND flags LIKE '%malformed%'",
+        (model, prompt_version),
+    )}
+    # Bir kez düzeltme denenmiş vakalar (task = 'extract_fix') yeniden denenmez
+    bad -= {r[0] for r in con.execute(
+        "SELECT case_id FROM llm_runs WHERE task = 'extract_fix' AND model = ? AND prompt_version = ?",
+        (model, prompt_version),
+    )}
+    last: dict[str, dict] = {}
+    for cid, out in con.execute(
+        "SELECT case_id, output_json FROM llm_runs WHERE task = 'extract' AND model = ? AND prompt_version = ?"
+        " AND ok = 1 ORDER BY run_id",
+        (model, prompt_version),
+    ):
+        if cid in bad:
+            last[cid] = json.loads(out)
+    paths: dict[str, list[str]] = {}
+    for cid, path in con.execute("SELECT case_id, text_path FROM sources WHERE text_path IS NOT NULL"):
+        if cid in last:
+            paths.setdefault(cid, []).append(path)
+    return [(cid, paths[cid], last[cid]) for cid in sorted(paths)]
+
+
+def run_model(
+    con, client: LocalLLMClient, prompt_version: str, temperature: float, limit: int | None, redo: bool = False
+) -> int:
     failed: set[str] = set()  # bu oturumda başarısız olanlar tekrar denenmez
     done = 0
     t0 = time.monotonic()
-    todo = pending_cases(con, client.model, prompt_version, failed)[:limit]
-    for cid, paths in todo:
+    if redo:
+        todo = malformed_cases(con, client.model, prompt_version)[:limit]
+    else:
+        todo = [(c, p, None) for c, p in pending_cases(con, client.model, prompt_version, failed)[:limit]]
+    task = "extract_fix" if redo else "extract"
+    for cid, paths, previous in todo:
         text = build_source_text(paths)
         started = datetime.now().isoformat(timespec="seconds")
         try:
-            resp = client.extract(text, prompt_version, temperature=temperature)
+            if previous is None:
+                resp = client.extract(text, prompt_version, temperature=temperature)
+            else:
+                resp = client.correct(text, prompt_version, previous, temperature=temperature)
         except ExtractionFailedError as e:
             failed.add(cid)
             con.execute(
                 "INSERT INTO llm_runs (case_id, task, model, prompt_version, temperature, started_at, output_json, ok)"
-                " VALUES (?, 'extract', ?, ?, ?, ?, ?, 0)",
-                (cid, client.model, prompt_version, temperature, started, json.dumps({"error": str(e)[:300]})),
+                " VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
+                (cid, task, client.model, prompt_version, temperature, started, json.dumps({"error": str(e)[:300]})),
             )
             con.commit()
             continue
         validated = validate_extraction(resp.output, text)
+        if previous is None and any("malformed" in v.flags for v in validated.values()):
+            # Biçim bozuksa bir kez düzeltme istenir (09.12.2026)
+            try:
+                fixed = client.correct(text, prompt_version, resp.output, temperature=temperature)
+                fixed_val = validate_extraction(fixed.output, text)
+                if sum("malformed" in v.flags for v in fixed_val.values()) < sum(
+                    "malformed" in v.flags for v in validated.values()
+                ):
+                    resp, validated = fixed, fixed_val
+            except ExtractionFailedError:
+                pass
         con.execute(
             "INSERT INTO llm_runs (case_id, task, model, prompt_version, temperature, started_at, output_json, ok)"
-            " VALUES (?, 'extract', ?, ?, ?, ?, ?, 1)",
-            (cid, client.model, prompt_version, temperature, started, json.dumps(resp.output, ensure_ascii=False)),
+            " VALUES (?, ?, ?, ?, ?, ?, ?, 1)",
+            (cid, task, client.model, prompt_version, temperature, started,
+             json.dumps(resp.output, ensure_ascii=False)),
         )
         con.executemany(
             "INSERT OR REPLACE INTO extractions VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -114,6 +161,7 @@ def main() -> None:
     ap.add_argument("--model")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--reconcile", action="store_true")
+    ap.add_argument("--redo-malformed", action="store_true", help="biçimi bozuk vakaları düzeltme isteğiyle işle")
     args = ap.parse_args()
     s = load_settings()
     con = connect()
@@ -122,7 +170,7 @@ def main() -> None:
         print(f"anlaşmazlık: {n} alan ({len(FIELDS)} alan/vaka)", flush=True)
         return
     client = LocalLLMClient(s.llm.base_url, args.model, local_only=s.local_only)
-    n = run_model(con, client, s.llm.prompt_version, s.llm.temperature, args.limit)
+    n = run_model(con, client, s.llm.prompt_version, s.llm.temperature, args.limit, redo=args.redo_malformed)
     print(f"bitti: {n} vaka", flush=True)
 
 
