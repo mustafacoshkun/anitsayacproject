@@ -136,6 +136,19 @@ def main() -> None:
             m[f"{k}MalQ{qn}"] = "\\%" + num(q["pct_malformed"], 1)
             m[f"{k}MalQ{qn}Chars"] = thousands(int(q["median_chars"]))
 
+    # --- Kör kodlama ---
+    kp = pd.read_csv(latest(RQ1, "review_kappa")).set_index("alan")
+    tot = kp.loc["Tümü"]
+    m["codeAgree"] = "\\%" + num(100 * tot["yuzde_uyum"], 1)
+    m["codeKappa"] = num(tot["kappa"], 2)
+    m["codeErrModel"] = "\\%" + num(100 * tot["pay_model"], 1)
+    m["codeErrAs"] = "\\%" + num(100 * tot["pay_anitsayac"], 1)
+    m["codeErrNews"] = "\\%" + num(100 * tot["pay_haber_belirsiz"], 1)
+    m["codeErrBoth"] = "\\%" + num(100 * tot["pay_ikisi_de_hatali"], 1)
+    m["codeStatusErrAs"] = "\\%" + num(100 * kp.loc["Failin durumu", "pay_anitsayac"], 1)
+    fk = kp.drop(index=["Tümü", "Korunma talebi"])["kappa"]
+    m["codeKappaMin"], m["codeKappaMax"] = num(fk.min(), 2), num(fk.max(), 2)
+
     # --- RQ2: doldurma ---
     fo = pd.read_csv(latest(RQ2, "fill_rate_overall"))
     m["fillOverall"] = pct(fo["sum"].sum() / fo["count"].sum())
