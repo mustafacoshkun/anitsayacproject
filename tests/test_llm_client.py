@@ -16,7 +16,7 @@ from anitsayac.extract.llm_client import (
     [
         ("http://localhost:8080/v1", True),
         ("http://127.0.0.1:8080/v1", True),
-        ("http://192.168.0.15:8000/v1", True),
+        ("http://10.0.0.5:8000/v1", True),
         ("https://api.openai.com/v1", False),
         ("https://example-cloud.ai/v1", False),
         ("http://8.8.8.8/v1", False),
