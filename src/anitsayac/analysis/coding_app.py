@@ -88,11 +88,33 @@ def db() -> sqlite3.Connection:
 def tokens() -> dict[str, str]:
     """Kodlayıcı bağlantı anahtarları; yeniden başlatmada aynı kalsın diye şifreli diskte tutulur."""
     path = REVIEW / "coder_tokens.json"
-    if path.exists():
-        return json.loads(path.read_text())
-    tok = {c: secrets.token_urlsafe(12) for c in CODERS}
+    tok = json.loads(path.read_text()) if path.exists() else {}
+    for c in (*CODERS, "U"):  # U: iki kodlayıcının birlikte yaptığı uzlaşma
+        tok.setdefault(c, secrets.token_urlsafe(12))
     path.write_text(json.dumps(tok))
     return tok
+
+
+def load_disagreements() -> set[int]:
+    path = REVIEW / "disagreements.csv"
+    if not path.exists():
+        return set()
+    with path.open(encoding="utf-8") as f:
+        return {int(r["item"]) for r in csv.DictReader(f)}
+
+
+def coder_box(item: int) -> str:
+    """Uzlaşma sayfası için A ve B'nin kararları."""
+    with db() as con:
+        rows = {r[0]: r[1:] for r in con.execute(
+            "SELECT coder, choice, error_source, note FROM answers WHERE item = ? AND coder IN ('A', 'B')", (item,))}
+    out = []
+    for c in CODERS:
+        choice, err, note = rows.get(c, ("", "", ""))
+        extra = " · ".join(x for x in (ERROR_LABELS.get(err or "", ""), note or "") if x and x != "—")
+        out.append(f"<div><b>{c}:</b> {html.escape(CHOICE_LABELS.get(choice, '—'))}"
+                   f"{'<br><small>' + html.escape(extra) + '</small>' if extra else ''}</div>")
+    return '<div class="coders"><small>Kodlayıcı kararları</small>' + "".join(out) + "</div>"
 
 
 CSS = """
@@ -122,6 +144,8 @@ cursor:pointer}button.sec{background:#fff;color:#2f6f4f}
 background:#e6e6e2;color:#555;text-decoration:none}.grid a.done{background:#2f6f4f;color:#fff}
 .grid a.cur{outline:2px solid #c47f00}
 small{color:#777}
+.coders{background:#fbf6ea;border:1px solid #e8d9b0;border-radius:6px;padding:8px 10px;margin:10px 0}
+.coders div{margin-top:4px}
 """
 
 JS = """
@@ -170,7 +194,7 @@ padding:24px 32px;line-height:1.6;font-size:16px}}</style></head><body>
 <p><a href="/?t={token}&i=-1"><button>Kodlamaya başla →</button></a></p></div></body></html>"""
 
 
-def page(coder: str, token: str, items: list[dict], idx: int, answers: dict[int, tuple]) -> str:
+def page(coder: str, token: str, items: list[dict], idx: int, answers: dict[int, tuple], extra: str = "") -> str:
     it = items[idx]
     ans = answers.get(it["item"], ("", "", ""))
     done = sum(1 for i in items if answers.get(i["item"], ("",))[0])
@@ -195,14 +219,15 @@ def page(coder: str, token: str, items: list[dict], idx: int, answers: dict[int,
     return f"""<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Kör kodlama {coder}</title>
 <style>{CSS}</style></head><body>
-<header><b>Kodlayıcı {coder}</b><span>Madde {it["item"]} · {idx + 1}/{len(items)}</span>
+<header><b>{"Uzlaşma" if coder == "U" else "Kodlayıcı " + coder}</b>
+<span>Madde {it["item"]} · {idx + 1}/{len(items)}</span>
 <div class="bar"><i style="width:{100 * done / len(items):.1f}%"></i></div><span>{done} tamamlandı</span>
 <a href="?t={token}&g=1">Yönerge</a></header>
 <main><div class="text">{texts}</div>
 <aside><form id="f" method="post" action="?t={token}&i={idx}">
 <div class="field">Alan<b>{e(it["field"])}</b></div>
 <div class="cand"><span>X</span><div>{e(it["X"])}</div><span>Y</span><div>{e(it["Y"])}</div></div>
-{opts}
+{extra}{opts}
 <p><small>Hata kaynağı (isteğe bağlı)</small><select name="error_source">{errs}</select></p>
 <p><small>Not (isteğe bağlı)</small><textarea name="note" rows="2">{e(ans[2] or "")}</textarea></p>
 <div class="nav"><button type="submit" name="go" value="prev" class="sec">← Önceki</button>
@@ -211,7 +236,7 @@ def page(coder: str, token: str, items: list[dict], idx: int, answers: dict[int,
 </form><div class="grid">{grid}</div></aside></main><script>{JS}</script></body></html>"""
 
 
-def make_handler(items: list[dict], tok: dict[str, str]):
+def make_handler(items_by_coder: dict[str, list[dict]], tok: dict[str, str]):
     by_token = {v: k for k, v in tok.items()}
 
     class Handler(BaseHTTPRequestHandler):
@@ -219,6 +244,9 @@ def make_handler(items: list[dict], tok: dict[str, str]):
             q = parse_qs(urlparse(self.path).query)
             token = q.get("t", [""])[0]
             coder = by_token.get(token)
+            items = items_by_coder.get(coder, [])
+            if not items:
+                return None, token, -1
             try:
                 idx = min(max(int(q.get("i", ["-1"])[0]), -1), len(items) - 1)
             except ValueError:
@@ -243,18 +271,21 @@ def make_handler(items: list[dict], tok: dict[str, str]):
             coder, token, idx = self._ctx()
             if coder is None:
                 return self._send("<h3>Erişim yok</h3>", 403)
+            items = items_by_coder[coder]
             answers = self._answers(coder)
             q = parse_qs(urlparse(self.path).query)
-            if "g" in q or (not answers and "i" not in q):
+            if coder != "U" and ("g" in q or (not answers and "i" not in q)):
                 return self._send(guide_page(coder, token))
             if idx < 0:  # ilk boş maddeye git
                 idx = next((k for k, i in enumerate(items) if not answers.get(i["item"], ("",))[0]), 0)
-            self._send(page(coder, token, items, idx, answers))
+            extra = coder_box(items[idx]["item"]) if coder == "U" else ""
+            self._send(page(coder, token, items, idx, answers, extra))
 
         def do_POST(self):  # noqa: N802
             coder, token, idx = self._ctx()
             if coder is None or idx < 0:
                 return self._send("<h3>Erişim yok</h3>", 403)
+            items = items_by_coder[coder]
             n = int(self.headers.get("Content-Length", 0))
             form = parse_qs(self.rfile.read(n).decode("utf-8"))
             choice = form.get("choice", [""])[0]
@@ -304,6 +335,13 @@ def export() -> None:
                     row[6].value, row[7].value, row[8].value = choice, err or None, note or None
             wb.save(path)
             print(f"{coder}: {len(ans)} yanıt → {path.name}")
+        adj = con.execute("SELECT item, choice FROM answers WHERE coder = 'U' ORDER BY item").fetchall()
+        if adj:
+            with (REVIEW / "adjudicated.csv").open("w", encoding="utf-8", newline="") as f:
+                w = csv.writer(f)
+                w.writerow(["item", "choice"])
+                w.writerows(adj)
+            print(f"uzlaşma: {len(adj)} madde → adjudicated.csv")
 
 
 def main() -> None:
@@ -317,11 +355,14 @@ def main() -> None:
         return
     items = load_items()
     tok = tokens()
+    dis = load_disagreements()
+    items_by_coder = {"A": items, "B": items, "U": [i for i in items if i["item"] in dis]}
     host_shown = lan_ip() if args.host == "0.0.0.0" else "localhost"
     print(f"{len(items)} madde. Bağlantılar (kişiye özel, paylaşmayın):")
-    for c in CODERS:
-        print(f"  {c}: http://{host_shown}:{args.port}/?t={tok[c]}")
-    ThreadingHTTPServer((args.host, args.port), make_handler(items, tok)).serve_forever()
+    for c in (*CODERS, "U"):
+        if items_by_coder[c]:
+            print(f"  {c} ({len(items_by_coder[c])} madde): http://{host_shown}:{args.port}/?t={tok[c]}")
+    ThreadingHTTPServer((args.host, args.port), make_handler(items_by_coder, tok)).serve_forever()
 
 
 if __name__ == "__main__":
