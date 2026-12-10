@@ -134,6 +134,42 @@ document.addEventListener('keydown',e=>{
 """
 
 
+GUIDE_HTML = """
+<h2>Kör kodlama: ne yapacağız?</h2>
+<p>Bu çalışmada kadın cinayetlerine ait kayıtlardaki bazı bilgilerin haber metinleriyle ne kadar uyuştuğunu
+kontrol ediyoruz. Bu bilgiler maktulün yaşı, öldürülme nedeni, failin kadınla ilişkisi, korunma talebi, öldürülme
+şekli ve failin durumu. Bu sayfada solda bir ya da birkaç haber metni, sağda ise hangi bilginin sorulduğunu
+gösteren bir alan adı ve iki aday değer (X ve Y) göreceksiniz. Bu iki değer, aynı bilgi için iki farklı kaynaktan
+geliyor. Hangisinin hangi kaynaktan geldiği bilerek gizlenmiştir; amaç kaynağı tahmin etmek değil, yalnızca
+habere bakarak karar vermektir. Haberi okuyun ve şu dört seçenekten birini işaretleyin:</p>
+<ul>
+<li><b>X doğru:</b> Habere göre X doğru.</li>
+<li><b>Y doğru:</b> Habere göre Y doğru.</li>
+<li><b>İkisi de yanlış:</b> Haber bilgiyi açıkça veriyor ama iki değer de yanlış.</li>
+<li><b>Metinde yok:</b> Haber bu bilgiyi vermiyor ya da karar vermeye yetmiyor.</li>
+</ul>
+<p>Kendi bilginize ya da tahmininize göre değil, yalnızca haberde yazanlara göre karar verin. Emin değilseniz
+"Metinde yok"u seçin. Altta "Hata kaynağı" ve "Not" kutuları var; bunları doldurmak isteğe bağlıdır. Seçiminizi
+yaptıktan sonra "Kaydet ve ileri" düğmesine basın ya da Enter tuşunu kullanın; 1–4 tuşlarıyla da seçenek
+işaretleyebilirsiniz. Her yanıt anında kaydedilir. Ara verebilirsiniz; bağlantıyı yeniden açtığınızda kaldığınız
+yerden devam edersiniz. Sağ alttaki numaralı kutucuklardan istediğiniz maddeye dönüp yanıtınızı
+değiştirebilirsiniz.</p>
+<p>Toplam 300 madde var ve her biri ortalama 1–2 dakika sürer. Kodlama boyunca birbirinizle maddeler hakkında
+konuşmayın, çünkü iki kodlayıcının birbirinden bağımsız karar vermesi ölçümün temelidir. Anlaşamadığınız maddeleri
+kodlama bittikten sonra birlikte konuşup karara bağlayacağız. Bağlantınız size özeldir; başkasıyla paylaşmayın.
+Ekranda gördüğünüz haber metinlerini kopyalamayın ya da kaydetmeyin.</p>
+"""
+
+
+def guide_page(coder: str, token: str) -> str:
+    return f"""<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Yönerge</title>
+<style>{CSS} .guide{{max-width:760px;margin:30px auto;background:#fff;border:1px solid #ddd;border-radius:8px;
+padding:24px 32px;line-height:1.6;font-size:16px}}</style></head><body>
+<div class="guide"><p><small>Kodlayıcı {coder}</small></p>{GUIDE_HTML}
+<p><a href="/?t={token}&i=-1"><button>Kodlamaya başla →</button></a></p></div></body></html>"""
+
+
 def page(coder: str, token: str, items: list[dict], idx: int, answers: dict[int, tuple]) -> str:
     it = items[idx]
     ans = answers.get(it["item"], ("", "", ""))
@@ -160,7 +196,8 @@ def page(coder: str, token: str, items: list[dict], idx: int, answers: dict[int,
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Kör kodlama {coder}</title>
 <style>{CSS}</style></head><body>
 <header><b>Kodlayıcı {coder}</b><span>Madde {it["item"]} · {idx + 1}/{len(items)}</span>
-<div class="bar"><i style="width:{100 * done / len(items):.1f}%"></i></div><span>{done} tamamlandı</span></header>
+<div class="bar"><i style="width:{100 * done / len(items):.1f}%"></i></div><span>{done} tamamlandı</span>
+<a href="?t={token}&g=1">Yönerge</a></header>
 <main><div class="text">{texts}</div>
 <aside><form id="f" method="post" action="?t={token}&i={idx}">
 <div class="field">Alan<b>{e(it["field"])}</b></div>
@@ -207,6 +244,9 @@ def make_handler(items: list[dict], tok: dict[str, str]):
             if coder is None:
                 return self._send("<h3>Erişim yok</h3>", 403)
             answers = self._answers(coder)
+            q = parse_qs(urlparse(self.path).query)
+            if "g" in q or (not answers and "i" not in q):
+                return self._send(guide_page(coder, token))
             if idx < 0:  # ilk boş maddeye git
                 idx = next((k for k, i in enumerate(items) if not answers.get(i["item"], ("",))[0]), 0)
             self._send(page(coder, token, items, idx, answers))
