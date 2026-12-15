@@ -101,13 +101,14 @@ class LocalLLMClient:
         fields: tuple[FieldSpec, ...] = FIELDS,
         temperature: float = 0,
         max_tokens: int = 2000,
+        message: str = CORRECTION_MESSAGE,
     ) -> ExtractionResponse:
         """Biçimi bozuk önceki yanıtı sohbete ekleyip düzeltme mesajıyla yeniden ister."""
         messages = [
             {"role": "system", "content": load_system_prompt(prompt_version)},
             {"role": "user", "content": build_user_message(source_text, fields)},
             {"role": "assistant", "content": json.dumps(previous_output, ensure_ascii=False)},
-            {"role": "user", "content": CORRECTION_MESSAGE},
+            {"role": "user", "content": message},
         ]
         return self._run(messages, prompt_version, fields, temperature, max_tokens)
 
