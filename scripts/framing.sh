@@ -3,8 +3,8 @@
 # Her haber bitince kaydedilir; stop en fazla o an işlenen haberi kaybettirir, start kaldığı yerden sürer.
 cd ${0:A:h}/..
 DB=data/anitsayac.db
-runner() { pgrep -f '^/bin/zsh scripts/run_framing.sh' }
-tree() { local c; for c in $(pgrep -P $1); do tree $c; done; echo $1 }
+runner() { LC_ALL=C pgrep -f '^/bin/zsh scripts/run_framing.sh' }
+tree() { local c; for c in $(LC_ALL=C pgrep -P $1); do tree $c; done; echo $1 }
 counts() {
   sqlite3 "file:$DB?mode=ro" "SELECT '  ' || model || ': ' || COUNT(DISTINCT case_id) || ' haber' FROM llm_runs
     WHERE task = 'framing' AND ok = 1 GROUP BY model"
