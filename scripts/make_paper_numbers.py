@@ -64,6 +64,10 @@ def pct(x: float, d: int = 1) -> str:
     return "\\%" + num(100 * x, d)
 
 
+def pct_en(x: float, d: int = 1) -> str:
+    return f"{100 * x:.{d}f}\\%"
+
+
 def thousands(n: int) -> str:
     return f"{n:,}".replace(",", ".")
 
@@ -91,6 +95,7 @@ def main() -> None:
         m[mk + "MeanCov"] = pct(r["coverage"])
         m[mk + "MeanAcc"] = num(r["accuracy"])
         m[mk + "MeanAccAns"] = num(r["accuracy_answered"])
+        m[mk + "MeanAccAnsEn"] = f"{r['accuracy_answered']:.2f}"
         m[mk + "MeanFone"] = num(r["macro_f1"])
     best = means["macro_f1"].idxmax()
     m["bestModel"] = {"gemma": "Gemma 4 12B", "qwen": "Qwen3.5 9B"}[best]
@@ -146,12 +151,21 @@ def main() -> None:
     m["codeErrNews"] = "\\%" + num(100 * tot["pay_haber_belirsiz"], 1)
     m["codeErrBoth"] = "\\%" + num(100 * tot["pay_ikisi_de_hatali"], 1)
     m["codeStatusErrAs"] = "\\%" + num(100 * kp.loc["Failin durumu", "pay_anitsayac"], 1)
+    # Failin durumu hariç: bu alanda Anıt Sayaç haberden sonra güncellenmiş olabilir
+    ns = kp.drop(index=["Tümü", "Failin durumu"])
+    for key, col in (("codeErrAsNoStatus", "pay_anitsayac"), ("codeErrModelNoStatus", "pay_model")):
+        share = (ns[col] * ns["n_cozulmus"]).round().sum() / ns["n_cozulmus"].sum()
+        m[key] = pct(share)
+        m[key + "En"] = pct_en(share)
+    m["codeErrAsEn"] = pct_en(tot["pay_anitsayac"])
+    m["codeKappaEn"] = f"{tot['kappa']:.2f}"
     fk = kp.drop(index=["Tümü", "Korunma talebi"])["kappa"]
     m["codeKappaMin"], m["codeKappaMax"] = num(fk.min(), 2), num(fk.max(), 2)
 
     # --- RQ2: doldurma ---
     fo = pd.read_csv(latest(RQ2, "fill_rate_overall"))
     m["fillOverall"] = pct(fo["sum"].sum() / fo["count"].sum())
+    m["fillOverallEn"] = pct_en(fo["sum"].sum() / fo["count"].sum())
     m["fillFilledN"] = thousands(int(fo["sum"].sum()))
     m["fillUnknownN"] = thousands(int(fo["count"].sum()))
     for _, r in fo.iterrows():
