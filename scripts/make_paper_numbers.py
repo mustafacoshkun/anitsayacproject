@@ -235,6 +235,23 @@ def main() -> None:
             n2 = con.execute("SELECT COUNT(DISTINCT case_id) FROM enriched WHERE n_models = 2").fetchone()[0]
         m["bothModelsN"] = thousands(n2)
         m["bothModelsPct"] = pct(n2 / 5593)
+        # Korunma talebinde "Yok" yazan kayıtlar eksik değer değildir; doldurma oranından ayrı verilir
+        with sqlite3.connect(db) as con:
+            unknown = pd.read_sql(
+                "SELECT e.field, e.source, c.protection_request AS label FROM enriched e JOIN cases c USING (case_id)"
+                " WHERE e.original = 'bilinmiyor'", con)
+        label = unknown["label"].fillna("").str.strip().str.replace("İ", "i").str.replace("I", "ı").str.lower()
+        said_no = (unknown["field"] == "protection_request") & label.isin(["yok", "gerçekleşmemiş"])
+        filled = unknown["source"] == "models_agree"
+        m["missingN"] = thousands(int((~said_no).sum()))
+        m["missingFilledN"] = thousands(int((filled & ~said_no).sum()))
+        share = filled[~said_no].mean()
+        m["missingFillPct"], m["missingFillPctEn"] = pct(share), pct_en(share)
+        m["protNoN"] = thousands(int(said_no.sum()))
+        m["protNoFoundN"] = thousands(int((filled & said_no).sum()))
+        m["protNoFoundPct"] = pct(filled[said_no].mean())
+        is_prot = unknown["field"] == "protection_request"
+        m["protMissingN"] = thousands(int((is_prot & ~said_no).sum()))
 
     numbers = "% Otomatik üretildi: scripts/make_paper_numbers.py (elle düzenlemeyin)\n" + "\n".join(
         f"\\newcommand{{\\{k}}}{{{v}}}" for k, v in sorted(m.items())
