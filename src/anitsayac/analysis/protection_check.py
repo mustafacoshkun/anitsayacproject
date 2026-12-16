@@ -193,6 +193,21 @@ def make_handler(path: Path):
     return Handler
 
 
+def final_values(con: sqlite3.Connection) -> dict[str, str]:
+    """Uzlaşılmış kararlar (case_id → değer); kodlama ya da uzlaşma bitmediyse boş sözlük."""
+    items = con.execute("SELECT item, case_id FROM items").fetchall()
+    a, b, u = (choices_of(con, c) for c in (*CODERS, "U"))
+    out = {}
+    for i, case_id in items:
+        if i not in a or i not in b:
+            return {}
+        value = a[i][0] if a[i][0] == b[i][0] else u.get(i, ("",))[0]
+        if not value:
+            return {}
+        out[case_id] = value
+    return out
+
+
 def report(con: sqlite3.Connection) -> str:
     items = dict(con.execute("SELECT item, model_value FROM items"))
     a, b, u = (choices_of(con, c) for c in (*CODERS, "U"))

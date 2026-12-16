@@ -4,11 +4,13 @@
 Her çalıştırmada en son tarihli rapor dosyaları kullanılır; main.tex bu dosyaları \\input eder.
 
 Kullanım:
-    .venv/bin/python scripts/make_paper_numbers.py
+    .venv/bin/python scripts/make_paper_numbers.py                 # yalnızca makale
+    .venv/bin/python scripts/make_paper_numbers.py --target conf   # bildiri (all: ikisi de)
 """
 
 from __future__ import annotations
 
+import argparse
 import shutil
 import sqlite3
 from pathlib import Path
@@ -18,6 +20,9 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd  # noqa: E402
+
+from anitsayac.analysis import protection_check as pc  # noqa: E402
+from anitsayac.analysis.review_kappa import cohen_kappa  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 RQ1, RQ2 = ROOT / "reports/rq1", ROOT / "reports/rq2"
@@ -77,6 +82,10 @@ def pval(p: float) -> str:
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--target", choices=("journal", "conf", "all"), default="journal")
+    choice = ap.parse_args().target
+    targets = [t for t in TARGETS if choice in ("all", t.parent.name)]
     m: dict[str, str] = {}
 
     # --- RQ1 ---
@@ -198,18 +207,22 @@ def main() -> None:
         its_rows.append(f"\\multicolumn{{3}}{{l}}{{\\emph{{{slabel}}}}} \\\\")
         for t, (tcode, tlabel) in TERMS.items():
             cells = []
-            for data in ("original", "enriched"):
-                r = its[(its.model == s) & (its.data == data) & (its.term == t)].iloc[0]
+            for data, suffix in (("original", "Orig"), ("enriched", "Enr"), ("verified", "Ver")):
+                found = its[(its.model == s) & (its.data == data) & (its.term == t)]
+                if found.empty:
+                    continue
+                r = found.iloc[0]
                 d = 3 if "slope" in t else 2  # aylık eğimler 1'e çok yakın
                 txt = f"{num(r.ratio, d)} [{num(r.ci_low, d)}; {num(r.ci_high, d)}]"
                 if r.p < 0.05:
                     txt = f"\\textbf{{{txt}}}"
                 cells.append(txt)
-                key = f"its{scode}{tcode}{'Orig' if data == 'original' else 'Enr'}"
+                key = f"its{scode}{tcode}{suffix}"
                 m[key] = num(r.ratio, d)
                 m[key + "CI"] = f"{num(r.ci_low, d)}; {num(r.ci_high, d)}"
                 m[key + "P"] = pval(r.p)
-            its_rows.append(f"{tlabel} & " + " & ".join(cells) + " \\\\")
+            # Elle doğrulanmış veri varsa zenginleştirilmiş sütunda o kullanılır
+            its_rows.append(f"{tlabel} & {cells[0]} & {cells[-1]} \\\\")
     its_table = "\n".join(
         [
             "\\begin{tabularx}{\\textwidth}{Xcc}",
@@ -225,7 +238,7 @@ def main() -> None:
     pelt = pd.read_csv(latest(RQ2, "pelt_breakpoints"))
     for _, r in pelt.iterrows():
         key = "pelt" + {"total": "Total", "partner": "Partner", "protection_rate": "Prot"}[r.series]
-        key += "Orig" if r.data == "original" else "Enr"
+        key += {"original": "Orig", "enriched": "Enr", "verified": "Ver"}[r.data]
         m[key] = " ve ".join(month_tr(x) for x in str(r.pelt).split("; ") if x and x != "nan")
 
     # --- Kapsam (veritabanı) ---
@@ -253,18 +266,39 @@ def main() -> None:
         is_prot = unknown["field"] == "protection_request"
         m["protMissingN"] = thousands(int((is_prot & ~said_no).sum()))
 
+    # --- Korunma talebi değişikliklerinin elle kontrolü ---
+    if pc.CHECK_DB.exists():
+        con = pc.open_db(pc.CHECK_DB)
+        final = pc.final_values(con)
+        model = dict(con.execute("SELECT case_id, model_value FROM items"))
+        a, b = (pc.choices_of(con, c) for c in pc.CODERS)
+        con.close()
+        if final:
+            va, vb = [a[i][0] for i in sorted(a)], [b[i][0] for i in sorted(a)]
+            said_var = [c for c, v in model.items() if v == "var"]
+            hits = sum(final[c] == "var" for c in said_var)
+            m["protCheckN"], m["protCheckVarN"] = str(len(model)), str(len(said_var))
+            m["protCheckHitN"] = str(hits)
+            m["protCheckPrec"], m["protCheckPrecEn"] = pct(hits / len(said_var)), pct_en(hits / len(said_var))
+            m["protCheckAgree"] = pct(sum(x == y for x, y in zip(va, vb, strict=True)) / len(va))
+            m["protCheckKappa"] = num(cohen_kappa(va, vb))
+            verified = sum(v == "var" for v in final.values())
+            m["protVerN"] = str(verified)
+            m["protVerPct"] = pct(verified / int(said_no.sum()))
+
     numbers = "% Otomatik üretildi: scripts/make_paper_numbers.py (elle düzenlemeyin)\n" + "\n".join(
         f"\\newcommand{{\\{k}}}{{{v}}}" for k, v in sorted(m.items())
     )
-    for out in TARGETS:
+    for out in targets:
         out.mkdir(parents=True, exist_ok=True)
         (out / "numbers.tex").write_text(numbers + "\n", encoding="utf-8")
         (out / "rq1_table.tex").write_text(rq1_table + "\n", encoding="utf-8")
         (out / "its_table.tex").write_text(its_table + "\n", encoding="utf-8")
         fig.savefig(out / "fill_heatmap.pdf")
         fig.savefig(out / "fill_heatmap.png", dpi=300)
-    shutil.copy(latest(RQ1, "rq1_metrics"), TARGETS[0] / "rq1_source.csv")
-    print(f"{len(m)} sayı → {', '.join(str(t.relative_to(ROOT)) for t in TARGETS)}; en iyi model: {m['bestModel']}")
+    if TARGETS[0] in targets:
+        shutil.copy(latest(RQ1, "rq1_metrics"), TARGETS[0] / "rq1_source.csv")
+    print(f"{len(m)} sayı → {', '.join(str(t.relative_to(ROOT)) for t in targets)}; en iyi model: {m['bestModel']}")
 
 
 if __name__ == "__main__":

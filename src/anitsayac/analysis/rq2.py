@@ -31,6 +31,7 @@ import pandas as pd  # noqa: E402
 import ruptures as rpt  # noqa: E402
 import statsmodels.api as sm  # noqa: E402
 
+from anitsayac.analysis import protection_check as pc  # noqa: E402
 from anitsayac.extract.schema import UNKNOWN  # noqa: E402
 
 START, END = "2010-01", "2025-12"
@@ -44,6 +45,15 @@ def load(db_path: Path) -> pd.DataFrame:
         enr = pd.read_sql("SELECT * FROM enriched", con)
     cases["date"] = pd.to_datetime(cases["date"], format="%d/%m/%Y", errors="coerce")
     return enr.merge(cases, on="case_id")
+
+
+def add_verified(df: pd.DataFrame, final: dict[str, str]) -> pd.DataFrame:
+    """`verified`: korunma talebindeki model değişiklikleri elle doğrulanmış değerle değiştirilmiş veri."""
+    changed = (df["field"] == "protection_request") & (df["source"] == "models_agree")
+    if missing := set(df.loc[changed, "case_id"]) - set(final):
+        raise ValueError(f"elle kontrol edilmemiş {len(missing)} korunma talebi değişikliği var")
+    checked = df.loc[changed, "case_id"].map(final).replace("belirtilmemis", UNKNOWN)
+    return df.assign(verified=df["enriched"].mask(changed, checked.reindex(df.index)))
 
 
 def fill_rates(df: pd.DataFrame) -> pd.DataFrame:
@@ -139,8 +149,16 @@ def main() -> None:
     heatmap(by_year, OUT / f"fill_rate_heatmap_{stamp}.png")
 
     tables, breaks = [], []
-    for data, col in (("original", "original"), ("enriched", "enriched")):
-        series = monthly(df, col)
+    versions = ["original", "enriched"]
+    if pc.CHECK_DB.exists():
+        con = pc.open_db(pc.CHECK_DB)
+        final = pc.final_values(con)
+        con.close()
+        if final:
+            df = add_verified(df, final)
+            versions.append("verified")
+    for data in versions:
+        series = monthly(df, data)
         for model, res in fit_its(series).items():
             tables.append(tidy(res, model, data))
         breaks.append({"data": data, "series": "total", "pelt": "; ".join(pelt(series["total"]))})

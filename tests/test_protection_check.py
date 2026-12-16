@@ -2,7 +2,11 @@
 
 import sqlite3
 
+import pandas as pd
+import pytest
+
 from anitsayac.analysis import protection_check as pc
+from anitsayac.analysis.rq2 import add_verified
 
 
 def make_dbs(tmp_path):
@@ -42,3 +46,17 @@ def test_adjudication_and_report(tmp_path):
     assert "uzlaşma bekleyen: 1" in pc.report(con)
     con.execute("INSERT INTO answers VALUES ('U', ?, 'belirtilmemis', '', '')", (first_var,))
     assert "model 'var': 1/2" in pc.report(con) and "model 'yok': 1/1" in pc.report(con)
+    assert sorted(pc.final_values(con).values()) == ["belirtilmemis", "var", "yok"]
+
+
+def test_verified_series_replaces_only_checked_changes():
+    df = pd.DataFrame({
+        "case_id": ["c1", "c2", "c4", "c1"],
+        "field": ["protection_request"] * 3 + ["method"],
+        "source": ["models_agree", "models_agree", "anitsayac", "models_agree"],
+        "enriched": ["var", "var", "var", "boğma"],
+    })
+    out = add_verified(df, {"c1": "belirtilmemis", "c2": "var"})
+    assert out["verified"].tolist() == ["bilinmiyor", "var", "var", "boğma"]
+    with pytest.raises(ValueError):
+        add_verified(df, {"c1": "var"})
