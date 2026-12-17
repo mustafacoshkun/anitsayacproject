@@ -9,6 +9,8 @@ Kentleşme kullanılmaz (2012 büyükşehir düzenlemesinden sonra ölçü bozuk
 Model: negatif binom GEE, il içinde değiştirilebilir (exchangeable) korelasyon, sağlam standart hatalar.
 (Planlanan il rastgele etkili NB karma model Python'da yok; GEE aynı il içi bağımlılığı nüfus ortalaması düzeyinde
 ele alır.) Aşırı yayılım parametresi NB GLM'den alınır. Sağlamlık: il kümeli sağlam hatalı NB GLM.
+Asıl model (planlanan il rastgele etkili NB karma model) ve Moran's I: scripts/rq5_glmm.R (bu betiğin yazdığı
+data/processed/rq5_panel.csv üzerinden).
 Ampirik Bayes: il düzeyinde 2016–2025 oranları (yüz bin kadın başına yıllık) Poisson-gama (Marshall) yumuşatmasıyla.
 
 Kullanım:
@@ -26,11 +28,13 @@ import pandas as pd
 import statsmodels.api as sm
 import statsmodels.formula.api as smf
 
+from anitsayac.geo.centroids import CENTROIDS
 from anitsayac.geo.provinces import PROVINCES, normalize_province
 
 START, END = 2016, 2025
 TUIK = Path("data/processed/tuik_province_year.csv")
 OUT = Path("reports/rq5")
+PANEL = Path("data/processed/rq5_panel.csv")
 COVARIATES = ["divorce_rate", "marriage_rate", "first_marriage_age_f", "schooling_years_f", "gdp_pc_index",
               "links_per_case"]
 
@@ -101,6 +105,9 @@ def main() -> None:
     coefs.to_csv(OUT / f"rq5_coefficients_{stamp}.csv", index=False)
     eb.to_csv(OUT / f"rq5_eb_rates_{stamp}.csv")
     corr.to_csv(OUT / f"rq5_covariate_corr_{stamp}.csv")
+    # R tarafı (rq5_glmm.R) için: il-yıl toplu sayılar + il merkezi koordinatları (kişisel veri içermez)
+    lat_lon = pd.DataFrame([(p, *CENTROIDS[p]) for p in PROVINCES], columns=["province", "lat", "lon"])
+    panel.merge(lat_lon, on="province").to_csv(PANEL, index=False)
 
     pd.set_option("display.width", 200)
     print(f"panel: {panel['province'].nunique()} il × {panel['year'].nunique()} yıl = {len(panel)}; "
