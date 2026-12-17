@@ -1,6 +1,6 @@
 """Zenginleştirilmiş veri: Anıt Sayaç'ta bilinmeyen alanları model çıkarımıyla doldurur (RQ2).
 
-Kural (Claude kararı, 04.12.2026 gecesi, Mustafa gözden geçirecek):
+Kural (ön karar, 04.12.2026; araştırmacı gözden geçirecek):
 - Anıt Sayaç değeri biliniyorsa o korunur.
 - Bilinmiyorsa, iki model (prompt v3) aynı değeri verdiyse alan bu değerle doldurulur.
 - Tek modelin verdiği değer `single_model_value` sütununda tutulur (duyarlılık analizi için),

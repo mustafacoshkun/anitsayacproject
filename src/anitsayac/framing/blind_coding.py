@@ -1,6 +1,6 @@
 """RQ3 doğrulama seti: 500 haber başlığı/spotunun kör kodlaması (tek kodlayıcı, tarayıcı formu).
 
-Karar (17.12.2026): 500 haber, yalnızca Mustafa kodlar (makale tek yazarlı; etik formu kodlamayı araştırma ekibiyle
+Karar (17.12.2026): 500 haber, yalnızca makalenin yazarı kodlar (tek yazarlı; etik formu kodlamayı araştırma ekibiyle
 sınırlar). Örneklem 5.250 haberden basit rastgele seçilir (sabit tohum); doğruluk ve kappa böylece tüm haberlere
 genellenir. Seyrek çerçevelerde (ör. namus, tahrik) "var" sayısı az olur: tahrik için ayrıca `tahrik_check`.
 Sayfada model kararı ve kanıtı gösterilmez. Her haberde sekiz alanın hepsi kodlanır: işaretli = var, boş = yok.

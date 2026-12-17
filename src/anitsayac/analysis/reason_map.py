@@ -44,7 +44,7 @@ RULES: tuple[tuple[str, str], ...] = (
      r"|sinir|öfke|sofra|eve geç|yemek|küfür|ailevi|şiddet"),
 )
 
-# Yorum gerektiren eşlemeler: otomatik grup verilir ama Mustafa'nın gözden geçirmesine düşer.
+# Yorum gerektiren eşlemeler: otomatik grup verilir ama araştırmacının gözden geçirmesine düşer.
 JUDGMENT_CALLS = re.compile(
     r"erkeğin istediği|^kriz$|sofra|yemek|eve geç|tedbir|şiddet|evlendiği|evlenmesi|evlenicek|kuma|kız kaçırma"
 )

@@ -1,6 +1,6 @@
 """RQ1 kör kodlama örneklemi: model ile Anıt Sayaç'ın anlaşmadığı kayıtlardan tabakalı seçim.
 
-Tasarım (04.12.2026; Mustafa onayladı 06.12.2026; kodlayıcılar A ve B):
+Tasarım (04.12.2026; onay 06.12.2026; kodlayıcılar A ve B):
 - Evren: Anıt Sayaç değeri bilinen ve modelin "bilinmiyor" dışında farklı bir değer verdiği alanlar.
 - Tabaka: alan. Her alandan eşit sayıda (varsayılan 300); adayı yetmeyen alanın hepsi alınır ve
   kalan kota diğer alanlara eşit dağıtılır (06.12.2026). Korunma talebinde Anıt Sayaç "Yok" bilinmiyor
