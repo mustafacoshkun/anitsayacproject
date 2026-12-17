@@ -135,7 +135,7 @@ def cohen_kappa(pairs: list[tuple[str, str]]) -> float | None:
     return None if expected == 1 else (observed - expected) / (1 - expected)
 
 
-def print_agreement(con, models: list[str]) -> None:
+def print_agreement(con, models: list[str], version: str = PROMPT_VERSION) -> None:
     """Alan başına iki modelin "var" oranı ve uyumu; biri `bilinmiyor` olan haberler uyuma girmez."""
     a, b = models[:2]
     print(f"{'alan':18}{'n':>6}{'A var':>8}{'B var':>8}{'uyum':>8}{'kappa':>8}{'bilinmiyor A/B':>17}")
@@ -144,7 +144,7 @@ def print_agreement(con, models: list[str]) -> None:
             """SELECT x.value, y.value FROM framing x JOIN framing y
                ON x.news_id = y.news_id AND x.field = y.field AND x.prompt_version = y.prompt_version
                WHERE x.model = ? AND y.model = ? AND x.prompt_version = ? AND x.field = ?""",
-            (a, b, PROMPT_VERSION, spec.key),
+            (a, b, version, spec.key),
         ).fetchall()
         pairs = [(x, y) for x, y in rows if x in spec.values and y in spec.values]
         unknown = "/".join(str(sum(r[i] not in spec.values for r in rows)) for i in (0, 1))

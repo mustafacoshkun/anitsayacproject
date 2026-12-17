@@ -87,3 +87,12 @@ def test_kappa():
     assert rf.cohen_kappa([("var", "var"), ("yok", "yok")]) == 1
     assert rf.cohen_kappa([("yok", "yok")]) is None
     assert rf.cohen_kappa([("var", "var"), ("var", "yok"), ("yok", "var"), ("yok", "yok")]) == pytest.approx(0)
+
+
+def test_katlet_rule_matches_turkish_forms():
+    from anitsayac.framing.apply_rules import katlet_evidence
+
+    assert katlet_evidence("Başlık: Eşini KATLEDİLDİ sandılar") == "katledildi"
+    assert katlet_evidence("Spot: Kadını katletti") == "katletti"
+    assert katlet_evidence("Spot: Katliam gibi kaza") is None
+    assert katlet_evidence("Spot: Tartışma çıktı") is None
