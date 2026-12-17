@@ -13,8 +13,12 @@ Asıl model (planlanan il rastgele etkili NB karma model) ve Moran's I: scripts/
 data/processed/rq5_panel.csv üzerinden).
 Ampirik Bayes: il düzeyinde 2016–2025 oranları (yüz bin kadın başına yıllık) Poisson-gama (Marshall) yumuşatmasıyla.
 
+Duyarlılık (--sensitivity): 2010–2025; Anıt Sayaç'ta ili boş vakalara il çıkarımında (geo/run_province.py) iki modelin
+anlaştığı il atanır; GSYH ve eğitim süresi 2016 öncesinde olmadığından model boşanma, evlenme, ilk evlenme yaşı ve
+görünürlükle kurulur. Panel data/processed/rq5_panel_2010.csv'ye yazılır; model scripts/rq5_glmm.R içindedir.
+
 Kullanım:
-    uv run python -m anitsayac.analysis.rq5
+    uv run python -m anitsayac.analysis.rq5 [--sensitivity]
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ import pandas as pd
 import statsmodels.api as sm
 import statsmodels.formula.api as smf
 
+from anitsayac.config import load_settings
 from anitsayac.geo.centroids import CENTROIDS
 from anitsayac.geo.provinces import PROVINCES, normalize_province
 
@@ -35,26 +40,60 @@ START, END = 2016, 2025
 TUIK = Path("data/processed/tuik_province_year.csv")
 OUT = Path("reports/rq5")
 PANEL = Path("data/processed/rq5_panel.csv")
+PANEL_SENS = Path("data/processed/rq5_panel_2010.csv")
+PROVINCE_PROMPT = "province_v1"
+SENS_START = 2010
+# GSYH endeksi ve eğitim süresi il düzeyinde yalnız 2016'dan beri var; duyarlılık modeli onlarsız kurulur
+SENS_COVARIATES = ["divorce_rate", "marriage_rate", "first_marriage_age_f", "links_per_case"]
 COVARIATES = ["divorce_rate", "marriage_rate", "first_marriage_age_f", "schooling_years_f", "gdp_pc_index",
               "links_per_case"]
 
 
-def load_panel(db_path: Path = Path("data/anitsayac.db")) -> pd.DataFrame:
+def extracted_provinces(con: sqlite3.Connection) -> dict[str, str]:
+    """İl çıkarımında (province_v1) iki modelin aynı ili verdiği vakalar: case_id → il."""
+    models = load_settings().llm.extract_models
+    got: dict[str, dict[str, str]] = {}
+    for case_id, model, value in con.execute("SELECT case_id, model, value FROM province WHERE prompt_version = ?",
+                                             (PROVINCE_PROMPT,)):
+        got.setdefault(case_id, {})[model] = value
+    out = {}
+    for case_id, by_model in got.items():
+        vals = {by_model.get(m) for m in models}
+        if len(vals) == 1 and (v := vals.pop()) in PROVINCES:
+            out[case_id] = v
+    return out
+
+
+def load_panel(db_path: Path = Path("data/anitsayac.db"), start: int = START, end: int = END,
+               covariates: list[str] = COVARIATES, extracted: bool = False) -> pd.DataFrame:
+    """extracted=True: Anıt Sayaç'ta ili boş/belirsiz vakalara, iki modelin anlaştığı çıkarılmış il atanır."""
     with sqlite3.connect(f"file:{db_path}?mode=ro", uri=True) as con:
         cases = pd.read_sql("SELECT case_id, location, date FROM cases", con)
         links = pd.read_sql("SELECT case_id, COUNT(*) AS n_links FROM sources GROUP BY case_id", con)
+        filled = extracted_provinces(con) if extracted else {}
     cases["year"] = pd.to_datetime(cases["date"], format="%d/%m/%Y", errors="coerce").dt.year
     cases["province"] = cases["location"].fillna("").map(normalize_province)
-    cases = cases[cases["year"].between(START, END) & cases["province"].isin(PROVINCES)]
+    cases["province"] = cases["province"].fillna(cases["case_id"].map(filled).astype(object))
+    cases = cases[cases["year"].between(start, end) & cases["province"].isin(PROVINCES)]
     cases = cases.merge(links, on="case_id", how="left").fillna({"n_links": 0})
     counts = cases.groupby(["province", "year"]).size().rename("cases")
     visibility = cases.groupby("province")["n_links"].mean().rename("links_per_case")
     tuik = pd.read_csv(TUIK)
-    panel = tuik[tuik["year"].between(START, END)].merge(counts, on=["province", "year"], how="left")
+    panel = tuik[tuik["year"].between(start, end)].merge(counts, on=["province", "year"], how="left")
     panel = panel.fillna({"cases": 0}).merge(visibility, on="province", how="left")
-    if panel[["cases", "pop_female", *COVARIATES]].isna().any().any():
+    if panel[["cases", "pop_female", *covariates]].isna().any().any():
         raise ValueError("panelde eksik değer var")
     return panel
+
+
+def write_sensitivity_panel() -> None:
+    """2010–2025, eksik il model çıkarımıyla doldurulmuş panel (yalnız 2010'dan beri olan TÜİK göstergeleri)."""
+    panel = load_panel(start=SENS_START, covariates=SENS_COVARIATES, extracted=True)
+    lat_lon = pd.DataFrame([(p, *CENTROIDS[p]) for p in PROVINCES], columns=["province", "lat", "lon"])
+    panel.merge(lat_lon, on="province").to_csv(PANEL_SENS, index=False)
+    by_year = panel.groupby("year")["cases"].sum().astype(int)
+    print(f"duyarlılık paneli {SENS_START}–{END}: {len(panel)} il-yıl, vaka {int(panel['cases'].sum())}; "
+          f"yıllara göre: {by_year.to_dict()}")
 
 
 def fit(panel: pd.DataFrame):
@@ -120,4 +159,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+
+    write_sensitivity_panel() if "--sensitivity" in sys.argv else main()

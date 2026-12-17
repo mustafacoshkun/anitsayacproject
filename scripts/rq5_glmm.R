@@ -111,3 +111,36 @@ cat("NB karma model:\n"); print(coefs, digits = 3); print(fit, digits = 4)
 cat("\nMoran's I:\n"); print(moran, digits = 3)
 cat("\nLISA anlamlı kümeler (k=5, p<0,05):\n"); print(lisa[lisa$quadrant != "anlamsız", c("province", "rate", "quadrant")],
                                                      digits = 3, row.names = FALSE)
+
+# --- Duyarlılık: 2010-2025, eksik il model çıkarımıyla dolu (anitsayac.analysis.rq5 --sensitivity yazar) ---
+# GSYH ve eğitim 2016 öncesinde yok; aynı indirgenmiş model 2016-2025 asıl panelde de kurulup karşılaştırılır.
+sens_path <- "data/processed/rq5_panel_2010.csv"
+if (file.exists(sens_path)) {
+  sens_covs <- c("divorce_rate", "marriage_rate", "first_marriage_age_f", "links_per_case")
+  fit_reduced <- function(d, name) {
+    for (v in sens_covs) d[[paste0("z_", v)]] <- as.numeric(scale(d[[v]]))
+    d$year <- factor(d$year)
+    rhs <- paste(c(paste0("z_", sens_covs), "year", "(1 | province)", "offset(log(pop_female))"), collapse = " + ")
+    m <- glmmTMB(as.formula(paste("cases ~", rhs)), data = d, family = nbinom2)
+    s <- summary(m)$coefficients$cond[paste0("z_", sens_covs), , drop = FALSE]
+    data.frame(model = name, term = sens_covs, irr = exp(s[, 1]), ci_low = exp(s[, 1] - 1.96 * s[, 2]),
+               ci_high = exp(s[, 1] + 1.96 * s[, 2]), p = s[, 4], n_obs = nrow(d), n_cases = sum(d$cases),
+               converged = m$fit$convergence == 0, row.names = NULL)
+  }
+  sens <- read.csv(sens_path, fileEncoding = "UTF-8")
+  base <- read.csv("data/processed/rq5_panel.csv", fileEncoding = "UTF-8")
+  sens_coefs <- rbind(fit_reduced(base, "reduced_2016_2025_original"),
+                      fit_reduced(sens, "reduced_2010_2025_extracted"),
+                      fit_reduced(sens[sens$year >= 2016, ], "reduced_2016_2025_extracted"))
+  sp <- aggregate(cbind(cases, pop_female) ~ province + lat + lon, data = sens, FUN = sum)
+  sens_moran <- do.call(rbind, lapply(c(4, 5, 6), function(k) {
+    w <- knn_weights(sp$lat, sp$lon, k)
+    r1 <- moran_perm(sp$cases / sp$pop_female, w); r2 <- eb_moran_perm(sp$cases, sp$pop_female, w)
+    data.frame(k = k, measure = c("raw_rate_2010_2025", "eb_rate_2010_2025"), moran_i = c(r1["I"], r2["I"]),
+               p_perm = c(r1["p"], r2["p"]), row.names = NULL)
+  }))
+  write.csv(sens_coefs, sprintf("reports/rq5/rq5_sensitivity_coefficients_%s.csv", stamp), row.names = FALSE)
+  write.csv(sens_moran, sprintf("reports/rq5/rq5_sensitivity_moran_%s.csv", stamp), row.names = FALSE)
+  cat("\nDuyarlılık (indirgenmiş model):\n"); print(sens_coefs, digits = 3)
+  cat("\nDuyarlılık Moran's I (2010-2025):\n"); print(sens_moran, digits = 3)
+}
