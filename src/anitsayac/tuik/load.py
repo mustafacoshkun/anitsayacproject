@@ -5,10 +5,12 @@ Girdi (TÜİK veri portalından elle indirilen .xls; `data/external/tuik/`):
     yoğunluğu, 2007-2025" → toplam ve kadın nüfus, kentleşme oranı (il/ilçe merkezlerinde yaşayanların payı)
   - kaba_bosanma_hizi.xls, kaba_evlenme_hizi.xls: illere göre kaba boşanma / evlenme hızı (binde), 2001-2025
   - ilk_evlenme_yasi.xls: il ve cinsiyete göre ortalama ilk evlenme yaşı, 2001-2025 (yalnız kadın sütunları)
+  - kisi_basi_gsyh_endeks.xlsx: kişi başına GSYH endeksi (cari fiyatlarla, Türkiye = 100), İBBS-3 (il), her yıl ayrı
+    sayfada; inen dosyada 2016-2025 var
   Evlenme ve boşanma tabloları olay yerine göredir.
 
 Çıktı: data/processed/tuik_province_year.csv (province, year, pop_total, pop_female, urban_share,
-divorce_rate, marriage_rate, first_marriage_age_f).
+divorce_rate, marriage_rate, first_marriage_age_f, gdp_pc_index).
 
 Kullanım:
     uv run python -m anitsayac.tuik.load
@@ -71,20 +73,37 @@ def wide_by_year(path: Path, name: str, sex_col: str | None = None) -> pd.DataFr
     return out
 
 
+def gdp_index(path: Path = TUIK_DIR / "kisi_basi_gsyh_endeks.xlsx") -> pd.DataFrame:
+    rows = []
+    for sheet, raw in pd.read_excel(path, sheet_name=None, header=None).items():
+        year = next(year_of(str(c).split(":")[-1]) for c in raw[0] if str(c).startswith("Zaman"))
+        for level, place, value in raw.iloc[:, :3].itertuples(index=False):
+            if str(level).startswith("[3]"):
+                province = normalize_province(str(place).split("]", 1)[-1].strip())
+                if province not in PROVINCES:
+                    raise ValueError(f"{sheet}: eşlenemeyen il {place!r}")
+                rows.append((province, year, pd.to_numeric(value, errors="coerce")))
+    out = pd.DataFrame(rows, columns=["province", "year", "gdp_pc_index"])
+    if out.duplicated(["province", "year"]).any() or (out.groupby("year").size() != 81).any():
+        raise ValueError("GSYH endeksi: il sayısı 81 değil ya da tekrar var")
+    return out
+
+
 def main() -> None:
     pop = population()
     for name, f, sex in (("divorce_rate", "kaba_bosanma_hizi.xls", None),
                          ("marriage_rate", "kaba_evlenme_hizi.xls", None),
                          ("first_marriage_age_f", "ilk_evlenme_yasi.xls", "Kadın")):
         pop = pop.merge(wide_by_year(TUIK_DIR / f, name, sex), on=["province", "year"], how="left")
+    pop = pop.merge(gdp_index(), on=["province", "year"], how="left")
     counts = pop.groupby("year")["province"].nunique()
     if (counts != 81).any() or pop.duplicated(["province", "year"]).any():
         raise ValueError(f"beklenmeyen il sayısı ya da tekrar: {counts[counts != 81].to_dict()}")
     OUT.parent.mkdir(parents=True, exist_ok=True)
     pop.sort_values(["province", "year"]).to_csv(OUT, index=False)
     print(f"{len(pop)} satır, yıllar {pop['year'].min()}–{pop['year'].max()}, 81 il; yazıldı: {OUT}")
-    print(pop.drop(columns="province").groupby("year").count().loc[[2007, 2016, 2025]].to_string())
-    print(pop[pop["year"] == 2025].nlargest(3, "divorce_rate").to_string(index=False))
+    print(pop.drop(columns="province").groupby("year").count().loc[[2007, 2015, 2016, 2025]].to_string())
+    print(pop[pop["year"] == 2025].nlargest(3, "gdp_pc_index")[["province", "gdp_pc_index"]].to_string(index=False))
 
 
 if __name__ == "__main__":
